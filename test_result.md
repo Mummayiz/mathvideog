@@ -119,6 +119,9 @@ backend:
         - working: true
         - agent: "testing"
         - comment: "TESTED: Gemini AI integration working perfectly. Generated 4 detailed solution steps with proper reasoning, equations, and verification. API key valid and responding correctly. Test problem '9 - 3 ÷ 1/3 + 1' solved with correct answer '1' and step-by-step explanation."
+        - working: true
+        - agent: "testing"
+        - comment: "POST-RESTART RETEST: Gemini AI integration still working perfectly after service restart. Generated 5 detailed steps for '3x + 7 = 19' with correct answer 'x = 4'. API key valid and Gemini responding with real solutions (not fallback)."
 
   - task: "Image Upload Endpoint"
     implemented: true
