@@ -285,9 +285,10 @@ test_plan:
     - "Homepage with Backend Integration"
     - "Solution Page with Backend Integration"
     - "History Drawer with Backend Integration"
-  stuck_tasks: []
-  test_all: false
-  test_priority: "high_first"
+  stuck_tasks:
+    - "Homepage with Backend Integration - User reported upload not working"
+  test_all: true
+  test_priority: "stuck_first"
 
 agent_communication:
     - agent: "main"
