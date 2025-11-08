@@ -137,6 +137,9 @@ backend:
         - working: true
         - agent: "testing"
         - comment: "TESTED: POST /api/solve endpoint working correctly. Successfully accepts image uploads (PNG format tested), returns proper response with all required fields: id, problem_text, confidence, solution (with steps, final_answer, verification), image_url, created_at. Status code 200."
+        - working: true
+        - agent: "testing"
+        - comment: "POST-RESTART RETEST: POST /api/solve endpoint still working correctly after service restart. Successfully processed image upload, extracted problem '3x + 7 = 19', and returned complete solution with 5 steps. All required fields present."
 
   - task: "Math Problem Solving with AI"
     implemented: true
