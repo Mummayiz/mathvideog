@@ -225,15 +225,18 @@ backend:
 frontend:
   - task: "Homepage with Backend Integration"
     implemented: true
-    working: "NA"
+    working: false
     file: "/app/frontend/src/pages/HomePage.jsx"
-    stuck_count: 0
+    stuck_count: 1
     priority: "high"
     needs_retesting: true
     status_history:
         - working: "NA"
         - agent: "main"
         - comment: "Updated HomePage to call backend API POST /api/solve for image upload and problem solving. Replaced localStorage with backend calls. Added history count fetch from API"
+        - working: false
+        - agent: "user"
+        - comment: "USER FEEDBACK: Image upload is not working. User cannot upload any image and get results. Upload functionality failing in the UI."
 
   - task: "Solution Page with Backend Integration"
     implemented: true
