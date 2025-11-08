@@ -185,6 +185,9 @@ backend:
         - working: true
         - agent: "testing"
         - comment: "TESTED: MongoDB storage working perfectly. Problems successfully stored in 'test_database.math_problems' collection with all fields: id, problem_text, confidence, solution (with steps), image_data (base64), created_at. Verified data persistence and retrieval."
+        - working: true
+        - agent: "testing"
+        - comment: "POST-RESTART RETEST: MongoDB storage still working perfectly after service restart. Problem successfully stored and retrieved from database with all fields intact. Data persistence confirmed."
 
   - task: "History API Endpoints"
     implemented: true
