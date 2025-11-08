@@ -203,6 +203,9 @@ backend:
         - working: true
         - agent: "testing"
         - comment: "TESTED: All history endpoints working correctly. GET /api/history returns list with id, problem_text, confidence, created_at, preview_answer. GET /api/solution/:id returns complete solution with all steps. DELETE /api/history/:id successfully removes problems (verified with 404 on subsequent fetch). All status codes correct (200 for success, 404 for not found)."
+        - working: true
+        - agent: "testing"
+        - comment: "POST-RESTART RETEST: All history endpoints still working correctly after service restart. GET /api/history returned test problem, GET /api/solution/:id retrieved complete solution with 5 steps, DELETE /api/history/:id successfully removed problem (verified with 404). All status codes correct."
 
   - task: "Pydantic Models"
     implemented: true
