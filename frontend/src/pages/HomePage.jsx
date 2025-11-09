@@ -66,7 +66,7 @@ export const HomePage = () => {
       <header className="border-b border-border/40 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-primary-dark bg-clip-text text-transparent">
+            <h1 className="text-3xl md:text-4xl font-bold text-teal-600 dark:text-teal-400">
               Math Visualization Generator
             </h1>
             <p className="text-muted-foreground text-sm mt-1">Upload any math problem and get step-by-step video solutions</p>
