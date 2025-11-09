@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 export const ImageUploader = ({ onUpload, loading }) => {
   const [dragActive, setDragActive] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
   const inputRef = useRef(null);
 
   const handleDrag = (e) => {
@@ -41,6 +42,8 @@ export const ImageUploader = ({ onUpload, loading }) => {
       return;
     }
     
+    setSelectedFile(file);
+    
     const reader = new FileReader();
     reader.onload = (e) => {
       setPreview(e.target.result);
@@ -49,13 +52,14 @@ export const ImageUploader = ({ onUpload, loading }) => {
   };
 
   const handleSubmit = () => {
-    if (preview && inputRef.current?.files?.[0]) {
-      onUpload(inputRef.current.files[0]);
+    if (selectedFile) {
+      onUpload(selectedFile);
     }
   };
 
   const handleClear = () => {
     setPreview(null);
+    setSelectedFile(null);
     if (inputRef.current) {
       inputRef.current.value = '';
     }

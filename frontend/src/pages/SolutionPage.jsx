@@ -20,10 +20,32 @@ export const SolutionPage = () => {
   const [loading, setLoading] = useState(true);
   const [currentStep, setCurrentStep] = useState(0);
   const [viewMode, setViewMode] = useState('all'); // 'all' or 'single'
+  const [videoStatus, setVideoStatus] = useState('pending');
+  const [videoUrl, setVideoUrl] = useState(null);
 
   useEffect(() => {
     fetchSolution();
   }, [id]);
+
+  // Poll for video status
+  useEffect(() => {
+    if (videoStatus === 'generating') {
+      const interval = setInterval(checkVideoStatus, 3000); // Check every 3 seconds
+      return () => clearInterval(interval);
+    }
+  }, [videoStatus]);
+
+  const checkVideoStatus = async () => {
+    try {
+      const response = await axios.get(`${API}/video-status/${id}`);
+      setVideoStatus(response.data.video_status);
+      if (response.data.video_status === 'ready') {
+        setVideoUrl(`${BACKEND_URL}${response.data.video_url}`);
+      }
+    } catch (error) {
+      console.error('Error checking video status:', error);
+    }
+  };
 
   const fetchSolution = async () => {
     try {
@@ -45,6 +67,12 @@ export const SolutionPage = () => {
       };
       
       setSolution(transformedData);
+      
+      // Set video status and URL
+      setVideoStatus(response.data.video_status || 'pending');
+      if (response.data.video_url && response.data.video_status === 'ready') {
+        setVideoUrl(`${BACKEND_URL}${response.data.video_url}`);
+      }
     } catch (error) {
       console.error('Error fetching solution:', error);
       toast.error('Solution not found');
@@ -201,13 +229,46 @@ export const SolutionPage = () => {
               <div className="flex-1">
                 <h3 className="text-xl font-bold mb-2">Video Solution Tutorial</h3>
                 <p className="text-muted-foreground mb-4">
-                  An animated video tutorial demonstrating this solution step-by-step will be generated. 
-                  The video will include visual animations, equation transformations, and voice-over explanations.
+                  An animated video tutorial demonstrating this solution step-by-step. 
+                  The video includes visual animations and equation transformations.
                 </p>
-                <div className="bg-muted rounded-lg p-8 text-center">
-                  <Play className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Video generation feature (prototype mode)</p>
-                </div>
+                
+                {videoStatus === 'generating' && (
+                  <div className="bg-accent rounded-lg p-8 text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                    <p className="text-sm font-medium mb-2">Generating video...</p>
+                    <p className="text-xs text-muted-foreground">
+                      This may take a minute. The video will appear automatically when ready.
+                    </p>
+                  </div>
+                )}
+                
+                {videoStatus === 'ready' && videoUrl && (
+                  <div className="bg-black rounded-lg overflow-hidden">
+                    <video 
+                      controls 
+                      className="w-full"
+                      src={videoUrl}
+                    >
+                      Your browser does not support the video tag.
+                    </video>
+                  </div>
+                )}
+                
+                {videoStatus === 'failed' && (
+                  <div className="bg-destructive/10 rounded-lg p-6 text-center">
+                    <p className="text-destructive font-medium">
+                      Video generation failed. Please try again later.
+                    </p>
+                  </div>
+                )}
+                
+                {videoStatus === 'pending' && (
+                  <div className="bg-muted rounded-lg p-8 text-center">
+                    <Play className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">Video will be generated shortly...</p>
+                  </div>
+                )}
               </div>
             </div>
           </Card>

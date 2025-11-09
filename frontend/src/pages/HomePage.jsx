@@ -67,9 +67,9 @@ export const HomePage = () => {
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-primary-dark bg-clip-text text-transparent">
-              AI Math Problem Solver
+              Math Visualization Generator
             </h1>
-            <p className="text-muted-foreground text-sm mt-1">Upload any math problem and get step-by-step solutions</p>
+            <p className="text-muted-foreground text-sm mt-1">Upload any math problem and get step-by-step video solutions</p>
           </div>
           <Button
             variant="outline"
@@ -119,8 +119,8 @@ export const HomePage = () => {
               },
               {
                 icon: '🎥',
-                title: 'Video Tutorials',
-                description: 'Animated videos demonstrating the solution'
+                title: 'Video Solutions',
+                description: 'Animated videos with voice-over narration'
               }
             ].map((feature, idx) => (
               <Card key={idx} className="p-6 hover:shadow-medium transition-all duration-300 hover:-translate-y-1 border-primary/10">
