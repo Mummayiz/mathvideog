@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, Play, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Download, Play, ChevronLeft, ChevronRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -115,13 +115,13 @@ export const SolutionPage = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-accent/30 to-background">
       {/* Header */}
-      <header className="border-b border-border/40 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
+      <header className="border-b border-border/40 bg-card/80 backdrop-blur-md sticky top-0 z-10 shadow-sm">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <Button
               variant="ghost"
               onClick={() => navigate('/')}
-              className="gap-2 hover:bg-primary/10"
+              className="gap-2 hover:bg-primary/10 hover:text-primary transition-all"
             >
               <ArrowLeft className="w-4 h-4" />
               Back to Home
@@ -130,9 +130,9 @@ export const SolutionPage = () => {
               <Button
                 variant="outline"
                 onClick={() => setViewMode(viewMode === 'all' ? 'single' : 'all')}
-                className="gap-2"
+                className="gap-2 border-primary/30 hover:border-primary hover:bg-primary/5"
               >
-                {viewMode === 'all' ? 'Single Step View' : 'All Steps View'}
+                {viewMode === 'all' ? '📖 Single Step' : '📚 All Steps'}
               </Button>
             </div>
           </div>
@@ -142,49 +142,78 @@ export const SolutionPage = () => {
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-5xl mx-auto">
           {/* Extracted Problem */}
-          <Card className="p-8 shadow-medium border-primary/10 mb-8">
-            <h2 className="text-2xl font-bold mb-4">Extracted Problem</h2>
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <Card className="p-8 md:p-10 shadow-xl border-primary/20 mb-8 bg-gradient-to-br from-card via-card to-primary/5 hover:shadow-2xl transition-shadow duration-300">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Sparkles className="w-6 h-6 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold">Extracted Problem</h2>
+                <p className="text-sm text-muted-foreground">AI-powered problem recognition</p>
+              </div>
+            </div>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div className="flex-1">
-                <p className="text-3xl font-semibold text-primary mb-2">{solution.problem}</p>
-                <Badge variant="secondary" className="bg-primary/10 text-primary border-0">
-                  Confidence: {(solution.confidence * 100).toFixed(0)}%
-                </Badge>
+                <div className="p-6 rounded-xl bg-accent/50 border-2 border-primary/20 mb-4">
+                  <p className="text-3xl md:text-4xl font-bold text-primary">{solution.problem}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Badge variant="secondary" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20 px-4 py-2">
+                    <CheckCircle2 className="w-4 h-4 mr-2" />
+                    {(solution.confidence * 100).toFixed(0)}% Confidence
+                  </Badge>
+                  <span className="text-sm text-muted-foreground">
+                    Processed at {new Date(solution.timestamp).toLocaleTimeString()}
+                  </span>
+                </div>
               </div>
             </div>
           </Card>
 
           {/* Step-by-Step Solution */}
           <div className="mb-8">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-bold">Step-by-Step Solution</h2>
+            <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+              <div>
+                <h2 className="text-2xl md:text-3xl font-bold flex items-center gap-3">
+                  <span className="text-3xl">🎯</span>
+                  Step-by-Step Solution
+                </h2>
+                <p className="text-sm text-muted-foreground mt-1">Follow along with detailed explanations</p>
+              </div>
               {viewMode === 'single' && (
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3 bg-accent/50 px-4 py-2 rounded-full border border-primary/20">
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="icon"
                     onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
                     disabled={currentStep === 0}
+                    className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
                   >
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronLeft className="w-5 h-5" />
                   </Button>
-                  <span className="text-sm font-medium text-muted-foreground">
-                    Step {currentStep + 1} of {totalSteps}
+                  <span className="text-sm font-bold text-primary px-3">
+                    Step {currentStep + 1} / {totalSteps}
                   </span>
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="icon"
                     onClick={() => setCurrentStep(Math.min(totalSteps - 1, currentStep + 1))}
                     disabled={currentStep === totalSteps - 1}
+                    className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-5 h-5" />
                   </Button>
                 </div>
               )}
             </div>
 
             {viewMode === 'single' && (
-              <Progress value={progressPercentage} className="mb-6 h-2" />
+              <div className="mb-6">
+                <Progress value={progressPercentage} className="h-3 bg-accent" />
+                <p className="text-xs text-muted-foreground text-center mt-2">
+                  {Math.round(progressPercentage)}% Complete
+                </p>
+              </div>
             )}
 
             {viewMode === 'all' ? (

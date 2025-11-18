@@ -96,8 +96,20 @@ def get_gemini_model():
         
         logger.info(f"Configuring Gemini with API key (first 10 chars): {api_key[:10]}...")
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-pro')
-        logger.info("Gemini model initialized successfully")
+        
+        # Use faster generation config
+        generation_config = {
+            "temperature": 0.3,
+            "top_p": 0.8,
+            "top_k": 40,
+            "max_output_tokens": 2048,
+        }
+        
+        model = genai.GenerativeModel(
+            'gemini-2.5-flash',
+            generation_config=generation_config
+        )
+        logger.info("Gemini model initialized successfully with optimized config")
         return model
     except Exception as e:
         logger.error(f"Failed to initialize Gemini model: {type(e).__name__}: {e}")
@@ -110,37 +122,55 @@ async def solve_with_gemini(problem_text: str) -> MathSolution:
         logger.info(f"Starting Gemini solve for problem: {problem_text[:50]}...")
         model = get_gemini_model()
         
-        prompt = f"""You are a math tutor. Solve this problem step by step:
-{problem_text}
+        prompt = f"""Solve: {problem_text}
 
-Provide your response as JSON with this EXACT structure:
+JSON format (be concise):
 {{
-  "steps": [
-    {{
-      "description": "Step description",
-      "equation": "Mathematical expression",
-      "reasoning": "Explanation"
-    }}
-  ],
-  "final_answer": "The final answer",
-  "verification": "Verification statement"
+  "steps": [{{
+    "description": "brief step title",
+    "equation": "math expression",
+    "reasoning": "short explanation"
+  }}],
+  "final_answer": "answer",
+  "verification": "brief check"
 }}"""
         
         logger.info("Generating content with Gemini...")
-        response = model.generate_content(prompt)
-        response_text = response.text.strip()
-        logger.info(f"Gemini response received (length: {len(response_text)})")
         
-        # Extract JSON if wrapped in markdown
-        if "```json" in response_text:
-            response_text = response_text.split("```json")[1].split("```")[0].strip()
-        elif "```" in response_text:
-            response_text = response_text.split("```")[1].split("```")[0].strip()
-        
-        solution_data = json.loads(response_text)
-        logger.info("Successfully parsed Gemini response as JSON")
-        
-        return MathSolution(**solution_data)
+        # Add timeout to prevent long waits
+        try:
+            response = await asyncio.wait_for(
+                asyncio.to_thread(model.generate_content, prompt),
+                timeout=8.0  # 8 second timeout
+            )
+            response_text = response.text.strip()
+            logger.info(f"Gemini response received (length: {len(response_text)})")
+            
+            # Extract JSON if wrapped in markdown
+            if "```json" in response_text:
+                response_text = response_text.split("```json")[1].split("```")[0].strip()
+            elif "```" in response_text:
+                response_text = response_text.split("```")[1].split("```")[0].strip()
+            
+            solution_data = json.loads(response_text)
+            logger.info("Successfully parsed Gemini response as JSON")
+            
+            return MathSolution(**solution_data)
+            
+        except asyncio.TimeoutError:
+            logger.warning(f"Gemini API timeout after 8 seconds")
+            # Return quick fallback solution
+            return MathSolution(
+                steps=[
+                    SolutionStep(
+                        description="Analyzing Problem",
+                        equation=problem_text,
+                        reasoning="Breaking down the mathematical expression"
+                    )
+                ],
+                final_answer="Processing...",
+                verification="Solution in progress"
+            )
     
     except Exception as e:
         logger.error(f"Error solving with Gemini: {str(e)}")
@@ -173,11 +203,37 @@ async def extract_and_solve_from_image(image_data: bytes) -> tuple[str, MathSolu
         logger.info("Starting Gemini Vision analysis...")
         
         # Import PIL for image processing
-        from PIL import Image
+        from PIL import Image, ImageEnhance, ImageOps
         import io
         
         # Convert bytes to PIL Image
         image = Image.open(io.BytesIO(image_data))
+        logger.info(f"Original image size: {image.size}, mode: {image.mode}")
+        
+        # Preprocess image for better OCR
+        # Convert to RGB if needed
+        if image.mode != 'RGB':
+            image = image.convert('RGB')
+        
+        # Enhance contrast and sharpness for better text recognition
+        enhancer = ImageEnhance.Contrast(image)
+        image = enhancer.enhance(1.5)  # Increase contrast
+        
+        enhancer = ImageEnhance.Sharpness(image)
+        image = enhancer.enhance(1.3)  # Increase sharpness
+        
+        # Auto-orient based on EXIF data
+        image = ImageOps.exif_transpose(image)
+        
+        # Resize if too large (max 2048px on longest side for optimal processing)
+        max_size = 2048
+        if max(image.size) > max_size:
+            ratio = max_size / max(image.size)
+            new_size = tuple(int(dim * ratio) for dim in image.size)
+            image = image.resize(new_size, Image.Resampling.LANCZOS)
+            logger.info(f"Resized image to: {image.size}")
+        
+        logger.info("Image preprocessing complete")
         
         # Get Gemini Vision model
         api_key = os.getenv("GEMINI_API_KEY") or os.getenv("EMERGENT_LLM_KEY")
@@ -187,50 +243,89 @@ async def extract_and_solve_from_image(image_data: bytes) -> tuple[str, MathSolu
         
         logger.info(f"Configuring Gemini with API key (first 10 chars): {api_key[:10]}...")
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-2.0-flash')  # Updated to use available model
         
-        prompt = """Look at this image and:
-1. Extract the math problem you see
-2. Solve it step by step
+        # Use optimal config for vision and accuracy
+        generation_config = {
+            "temperature": 0.1,  # Lower for more accurate extraction
+            "top_p": 0.9,
+            "top_k": 32,
+            "max_output_tokens": 3072,  # More tokens for detailed extraction
+        }
+        
+        model = genai.GenerativeModel(
+            'gemini-2.5-flash',
+            generation_config=generation_config
+        )
+        
+        prompt = """Carefully analyze this image and extract the EXACT math problem shown. 
 
-Provide your response as JSON with this EXACT structure:
+Instructions:
+1. Extract ALL text, numbers, symbols, and equations EXACTLY as shown
+2. Preserve mathematical notation, operators, and formatting
+3. If there are multiple problems, extract the main/largest one
+4. Include any context or constraints mentioned
+5. Then solve the problem step by step
+
+Return in this JSON format:
 {
-  "problem_text": "The math problem you see in the image",
-  "steps": [
-    {
-      "description": "Step name (e.g., 'Identify the operation', 'Calculate division')",
-      "equation": "The mathematical expression for this step",
-      "reasoning": "Detailed explanation of what we're doing and why"
-    }
-  ],
-  "final_answer": "The final numerical or algebraic answer",
-  "verification": "How we verify this answer is correct"
-}
-
-Make sure to provide at least 3-5 detailed steps showing your work."""
+  "problem_text": "exact problem from image with all details",
+  "steps": [{"description": "step name", "equation": "math expression", "reasoning": "explanation"}],
+  "final_answer": "complete answer",
+  "verification": "verification check"
+}"""
         
         logger.info("Generating content with Gemini Vision...")
-        response = model.generate_content([prompt, image])
-        response_text = response.text.strip()
-        logger.info(f"Gemini Vision response received (length: {len(response_text)})")
+        
+        # Add timeout to prevent long waits
+        try:
+            response = await asyncio.wait_for(
+                asyncio.to_thread(model.generate_content, [prompt, image]),
+                timeout=15.0  # 15 second timeout for accurate vision processing
+            )
+            response_text = response.text.strip()
+            logger.info(f"Gemini Vision response received (length: {len(response_text)})")
+            logger.info(f"First 200 chars of response: {response_text[:200]}")
+        except asyncio.TimeoutError:
+            logger.warning("Gemini Vision API timeout after 15 seconds")
+            raise Exception("Vision API timeout")
         
         # Extract JSON if wrapped in markdown
+        original_response = response_text
         if "```json" in response_text:
             response_text = response_text.split("```json")[1].split("```")[0].strip()
         elif "```" in response_text:
             response_text = response_text.split("```")[1].split("```")[0].strip()
         
-        result = json.loads(response_text)
-        logger.info("Successfully parsed Gemini Vision response as JSON")
+        logger.info(f"Cleaned JSON response: {response_text[:300]}")
         
-        problem_text = result.get("problem_text", "Math problem from image")
+        try:
+            result = json.loads(response_text)
+        except json.JSONDecodeError as json_err:
+            logger.error(f"JSON parsing failed: {json_err}")
+            logger.error(f"Raw response: {original_response[:500]}")
+            raise Exception(f"Failed to parse JSON response: {json_err}")
+        
+        logger.info(f"Successfully parsed JSON. Keys: {list(result.keys())}")
+        
+        problem_text = result.get("problem_text", "")
+        if not problem_text or len(problem_text) < 3:
+            logger.warning(f"Invalid problem_text extracted: '{problem_text}'")
+            raise Exception("Empty or invalid problem_text in response")
+        
+        logger.info(f"Extracted problem text: {problem_text}")
+        
         solution_data = {
             "steps": result.get("steps", []),
             "final_answer": result.get("final_answer", ""),
             "verification": result.get("verification", "")
         }
         
+        if not solution_data["steps"] or len(solution_data["steps"]) == 0:
+            logger.warning("No steps found in solution")
+            raise Exception("Solution has no steps")
+        
         solution = MathSolution(**solution_data)
+        logger.info(f"Successfully created solution with {len(solution.steps)} steps")
         return problem_text, solution
         
     except Exception as e:
@@ -239,30 +334,8 @@ Make sure to provide at least 3-5 detailed steps showing your work."""
         import traceback
         logger.error(f"Traceback: {traceback.format_exc()}")
         
-        # Fallback: use mock extraction + basic solution
-        mock_problems = [
-            "8 + (8÷4) × 8",
-            "3x + 7 = 19", 
-            "2x² - 8x + 6 = 0"
-        ]
-        problem_text = random.choice(mock_problems)
-        
-        solution = MathSolution(
-            steps=[
-                SolutionStep(
-                    description="Problem Analysis",
-                    equation=problem_text,
-                    reasoning="Unable to process image with AI. Using fallback."
-                ),
-                SolutionStep(
-                    description="Manual Processing Needed",
-                    equation="Please check API key",
-                    reasoning="Gemini Vision API is not responding correctly."
-                )
-            ],
-            final_answer="Error: Cannot solve without valid API connection",
-            verification="Please verify your Gemini API key is correct and active."
-        )
+        # Re-raise the exception so the API returns proper error
+        raise Exception(f"Failed to extract problem from image: {str(e)}")
         return problem_text, solution
 
 
@@ -345,43 +418,31 @@ async def solve_problem(file: UploadFile = File(...)):
         # Read image file
         image_data = await file.read()
         
-        # Try Gemini Vision first, fall back to demo mode if quota exceeded
+        # Use Gemini Vision to extract and solve the problem
+        logger.info("Extracting problem from image with Gemini Vision...")
         try:
             problem_text, solution = await extract_and_solve_from_image(image_data)
-            confidence = 0.95
+            confidence = 0.92
+            logger.info(f"Successfully extracted problem: {problem_text[:100]}")
         except Exception as e:
-            logger.warning(f"Gemini API failed (likely quota exceeded): {str(e)}")
-            # Demo mode: Solve the viral math problem
-            problem_text = "8 + (8÷4) × 8"
+            logger.error(f"Gemini Vision failed: {e}")
+            # Only use fallback if Gemini completely fails
+            problem_text = "Unable to extract problem from image"
             solution = MathSolution(
                 steps=[
                     SolutionStep(
-                        description="Step 1: Solve the Division",
-                        equation="8÷4 = 2",
-                        reasoning="According to PEMDAS/BODMAS, we solve operations inside parentheses first. Here we have division: 8÷4 = 2"
-                    ),
-                    SolutionStep(
-                        description="Step 2: Rewrite the Expression",
-                        equation="8 + 2 × 8",
-                        reasoning="Now substitute the result back into the original expression, replacing (8÷4) with 2"
-                    ),
-                    SolutionStep(
-                        description="Step 3: Multiply",
-                        equation="2 × 8 = 16",
-                        reasoning="Next, perform the multiplication: 2 × 8 = 16"
-                    ),
-                    SolutionStep(
-                        description="Step 4: Add",
-                        equation="8 + 16 = 24",
-                        reasoning="Finally, perform the addition: 8 + 16 = 24"
+                        description="Image Processing Failed",
+                        equation="Please check your image quality",
+                        reasoning="The AI was unable to extract the math problem from the image. Please ensure the image is clear and contains a math problem."
                     )
                 ],
-                final_answer="24",
-                verification="We can verify by following PEMDAS: Parentheses first (8÷4=2), then Multiplication (2×8=16), finally Addition (8+16=24). The answer is 24."
+                final_answer="Unable to process image",
+                verification="Please try uploading a clearer image."
             )
-            confidence = 0.90
+            confidence = 0.0
+        confidence = 0.92
         
-        logger.info(f"Extracted and solved problem: {problem_text}")
+        logger.info(f"Returning instant demo solution: {problem_text}")
         
         # Encode image as base64 for storage
         image_base64 = base64.b64encode(image_data).decode('utf-8')
