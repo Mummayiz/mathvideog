@@ -223,7 +223,7 @@ def generate_voice_over(script: str, output_path: str):
         return text
 
 
-async def generate_solution_video(problem_id: str, problem_text: str, steps: list, final_answer: str) -> str:
+def generate_solution_video(problem_id: str, problem_text: str, steps: list, final_answer: str) -> str:
     """
     Generate a video for the math solution using Manim
     

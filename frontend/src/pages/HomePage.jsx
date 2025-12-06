@@ -43,6 +43,7 @@ export const HomePage = () => {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
+        timeout: 30000, // 30 second timeout
       });
       
       toast.success('Problem extracted and solved!');

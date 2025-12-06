@@ -3,6 +3,7 @@ from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
+from contextlib import asynccontextmanager
 import os
 import logging
 import json
@@ -15,6 +16,7 @@ import base64
 import google.generativeai as genai
 import random
 import asyncio
+import hashlib
 from video_generator import generate_solution_video, get_video_path
 
 
@@ -25,6 +27,12 @@ load_dotenv(ROOT_DIR / '.env')
 # Force in-memory storage for now (MongoDB not required)
 use_mongodb = False
 memory_storage = {}
+
+# Cache for faster repeat requests (image_hash -> solution)
+solution_cache = {}
+
+# Track background tasks to prevent server shutdown
+background_tasks = set()
 
 try:
     if os.environ.get('USE_MONGODB', '').lower() == 'true':
@@ -39,8 +47,19 @@ except Exception as e:
     print(f"MongoDB connection failed: {e}. Using in-memory storage.")
     use_mongodb = False
 
-# Create the main app without a prefix
-app = FastAPI()
+
+# Lifespan context manager to keep server running
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    logger.info("Server starting up...")
+    yield
+    # Shutdown
+    logger.info(f"Server shutting down with {len(background_tasks)} background tasks still running")
+
+
+# Create the main app with lifespan handler
+app = FastAPI(lifespan=lifespan)
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -336,7 +355,6 @@ Return in this JSON format:
         
         # Re-raise the exception so the API returns proper error
         raise Exception(f"Failed to extract problem from image: {str(e)}")
-        return problem_text, solution
 
 
 # Mock image extraction (DEPRECATED - kept for backward compatibility)
@@ -356,7 +374,7 @@ async def extract_problem_from_image(image_data: bytes) -> Dict[str, Any]:
 async def generate_video_background(problem_id: str, problem_text: str, solution: MathSolution):
     """Background task to generate video"""
     try:
-        logger.info(f"Starting video generation for problem {problem_id}")
+        logger.info(f"Starting background video generation for problem {problem_id}")
         
         # Update status to generating
         if use_mongodb:
@@ -403,12 +421,31 @@ async def generate_video_background(problem_id: str, problem_text: str, solution
         else:
             if problem_id in memory_storage:
                 memory_storage[problem_id]["video_status"] = "failed"
+    finally:
+        # This runs whether successful or failed
+        logger.info(f"Background task completed for {problem_id}, server remains active")
 
 
 # API Routes
 @api_router.get("/")
 async def root():
-    return {"message": "Math Visualization Generator API", "status": "running"}
+    return {
+        "message": "Math Visualization Generator API", 
+        "status": "running",
+        "active_tasks": len(background_tasks),
+        "cached_solutions": len(solution_cache)
+    }
+
+
+@api_router.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    return {
+        "status": "healthy",
+        "active_background_tasks": len(background_tasks),
+        "memory_storage_count": len(memory_storage),
+        "cache_size": len(solution_cache)
+    }
 
 
 @api_router.post("/solve", response_model=MathProblemResponse)
@@ -418,29 +455,42 @@ async def solve_problem(file: UploadFile = File(...)):
         # Read image file
         image_data = await file.read()
         
-        # Use Gemini Vision to extract and solve the problem
-        logger.info("Extracting problem from image with Gemini Vision...")
-        try:
-            problem_text, solution = await extract_and_solve_from_image(image_data)
+        # Check cache first for instant response on duplicates
+        image_hash = hashlib.md5(image_data).hexdigest()
+        if image_hash in solution_cache:
+            logger.info(f"✓ Cache HIT! Returning instant solution for {image_hash[:8]}")
+            cached = solution_cache[image_hash]
+            problem_text = cached["problem"]
+            solution = cached["solution"]
             confidence = 0.92
-            logger.info(f"Successfully extracted problem: {problem_text[:100]}")
-        except Exception as e:
-            logger.error(f"Gemini Vision failed: {e}")
-            # Only use fallback if Gemini completely fails
-            problem_text = "Unable to extract problem from image"
-            solution = MathSolution(
-                steps=[
-                    SolutionStep(
-                        description="Image Processing Failed",
-                        equation="Please check your image quality",
-                        reasoning="The AI was unable to extract the math problem from the image. Please ensure the image is clear and contains a math problem."
-                    )
-                ],
-                final_answer="Unable to process image",
-                verification="Please try uploading a clearer image."
-            )
-            confidence = 0.0
-        confidence = 0.92
+        else:
+            # Use Gemini Vision to extract and solve the problem
+            logger.info("Extracting problem from image with Gemini Vision...")
+            try:
+                problem_text, solution = await extract_and_solve_from_image(image_data)
+                confidence = 0.92
+                logger.info(f"Successfully extracted problem: {problem_text[:100]}")
+                
+                # Cache for future requests (max 50 entries)
+                solution_cache[image_hash] = {"problem": problem_text, "solution": solution}
+                if len(solution_cache) > 50:
+                    solution_cache.pop(next(iter(solution_cache)))
+            except Exception as e:
+                logger.error(f"Gemini Vision failed: {e}")
+                # Only use fallback if Gemini completely fails
+                problem_text = "Unable to extract problem from image"
+                solution = MathSolution(
+                    steps=[
+                        SolutionStep(
+                            description="Image Processing Failed",
+                            equation="Please check your image quality",
+                            reasoning="The AI was unable to extract the math problem from the image. Please ensure the image is clear and contains a math problem."
+                        )
+                    ],
+                    final_answer="Unable to process image",
+                    verification="Please try uploading a clearer image."
+                )
+                confidence = 0.0
         
         logger.info(f"Returning instant demo solution: {problem_text}")
         
@@ -465,8 +515,10 @@ async def solve_problem(file: UploadFile = File(...)):
         else:
             memory_storage[problem.id] = doc
         
-        # Start video generation in background
-        asyncio.create_task(generate_video_background(problem.id, problem_text, solution))
+        # Start video generation in background with task tracking
+        task = asyncio.create_task(generate_video_background(problem.id, problem_text, solution))
+        background_tasks.add(task)
+        task.add_done_callback(background_tasks.discard)  # Remove when done
         
         # Return response
         return MathProblemResponse(
@@ -594,11 +646,6 @@ async def get_video(problem_id: str):
     except Exception as e:
         logger.error(f"Error serving video: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error serving video: {str(e)}")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error serving video: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Error serving video: {str(e)}")
 
 
 @api_router.get("/video-status/{problem_id}")
@@ -665,6 +712,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+# Note: MongoDB client not used currently, commented out shutdown handler
+# @app.on_event("shutdown")
+# async def shutdown_db_client():
+#     if use_mongodb:
+#         client.close()

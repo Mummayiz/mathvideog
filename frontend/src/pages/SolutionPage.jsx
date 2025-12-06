@@ -69,9 +69,12 @@ export const SolutionPage = () => {
       setSolution(transformedData);
       
       // Set video status and URL
+      console.log('Video data:', response.data.video_status, response.data.video_url);
       setVideoStatus(response.data.video_status || 'pending');
-      if (response.data.video_url && response.data.video_status === 'ready') {
-        setVideoUrl(`${BACKEND_URL}${response.data.video_url}`);
+      if (response.data.video_url) {
+        const fullVideoUrl = `${BACKEND_URL}${response.data.video_url}`;
+        console.log('Setting video URL:', fullVideoUrl);
+        setVideoUrl(fullVideoUrl);
       }
     } catch (error) {
       console.error('Error fetching solution:', error);
@@ -278,6 +281,9 @@ export const SolutionPage = () => {
                       controls 
                       className="w-full"
                       src={videoUrl}
+                      preload="metadata"
+                      playsInline
+                      onError={(e) => console.error('Video load error:', e)}
                     >
                       Your browser does not support the video tag.
                     </video>
