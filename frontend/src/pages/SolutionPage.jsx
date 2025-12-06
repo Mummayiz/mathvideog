@@ -278,12 +278,20 @@ export const SolutionPage = () => {
                 {videoStatus === 'ready' && videoUrl && (
                   <div className="bg-black rounded-lg overflow-hidden">
                     <video 
+                      key={videoUrl}
                       controls 
+                      autoPlay
                       className="w-full"
                       src={videoUrl}
-                      preload="metadata"
+                      preload="auto"
                       playsInline
-                      onError={(e) => console.error('Video load error:', e)}
+                      crossOrigin="anonymous"
+                      onLoadedData={() => console.log('Video loaded successfully')}
+                      onError={(e) => {
+                        console.error('Video load error:', e);
+                        console.error('Video URL:', videoUrl);
+                        console.error('Error details:', e.target.error);
+                      }}
                     >
                       Your browser does not support the video tag.
                     </video>

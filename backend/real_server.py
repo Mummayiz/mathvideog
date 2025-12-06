@@ -39,6 +39,7 @@ VIDEOS_DIR.mkdir(exist_ok=True)
 # Thread pool for video generation
 import threading
 video_generation_threads = {}
+video_generation_lock = threading.Lock()
 
 def generate_video_for_problem(problem_id, problem_text, steps, final_answer):
     """Generate a video for the math problem using Manim"""
@@ -59,13 +60,17 @@ def generate_video_for_problem(problem_id, problem_text, steps, final_answer):
             memory_storage[problem_id]["video_status"] = "generating"
             thread_logger.info(f"Status updated to 'generating'")
         
-        # Import video generator
-        from video_generator import generate_solution_video
-        
-        # Generate video (synchronous function)
-        thread_logger.info(f"Calling generate_solution_video...")
-        video_path = generate_solution_video(problem_id, problem_text, steps, final_answer)
-        thread_logger.info(f"Video generation completed: {video_path}")
+        # Acquire lock to prevent concurrent Manim rendering (not thread-safe)
+        with video_generation_lock:
+            thread_logger.info(f"Acquired video generation lock")
+            
+            # Import video generator
+            from video_generator import generate_solution_video
+            
+            # Generate video (synchronous function)
+            thread_logger.info(f"Calling generate_solution_video...")
+            video_path = generate_solution_video(problem_id, problem_text, steps, final_answer)
+            thread_logger.info(f"Video generation completed: {video_path}")
         
         # Update status to ready
         if problem_id in memory_storage:
