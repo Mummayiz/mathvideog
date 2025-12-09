@@ -36,82 +36,174 @@ solution_cache = {}
 VIDEOS_DIR = ROOT_DIR / "videos"
 VIDEOS_DIR.mkdir(exist_ok=True)
 
-# Thread pool for video generation
-import threading
-video_generation_threads = {}
-video_generation_lock = threading.Lock()
+# Process pool for parallel video generation (stable and isolated)
+from concurrent.futures import ProcessPoolExecutor, TimeoutError as FuturesTimeoutError
+import multiprocessing
+from functools import partial
 
-def generate_video_for_problem(problem_id, problem_text, steps, final_answer):
-    """Generate a video for the math problem using Manim"""
-    # Configure logging for this thread
+# Create process pool (max 3 workers for stability)
+video_process_pool = ProcessPoolExecutor(
+    max_workers=3,
+    mp_context=multiprocessing.get_context('spawn')  # Windows-compatible
+)
+video_generation_futures = {}
+
+def _generate_video_worker(problem_id, problem_text, steps, final_answer, videos_dir):
+    """
+    Worker function that runs in separate process
+    Complete isolation from main process - crash-proof!
+    """
     import sys
+    import logging
+    from pathlib import Path
+    
+    # Configure logging for this worker process
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s [VIDEO-GEN] - %(levelname)s - %(message)s',
+        format=f'%(asctime)s [WORKER-{problem_id[:8]}] - %(levelname)s - %(message)s',
         handlers=[logging.StreamHandler(sys.stdout)]
     )
-    thread_logger = logging.getLogger(f"video_gen_{problem_id[:8]}")
+    worker_logger = logging.getLogger(f"video_worker_{problem_id[:8]}")
     
     try:
-        thread_logger.info(f"🎬 Starting video generation for {problem_id}")
+        worker_logger.info(f"[START] Worker started for problem {problem_id}")
         
-        # Update status
-        if problem_id in memory_storage:
-            memory_storage[problem_id]["video_status"] = "generating"
-            thread_logger.info(f"Status updated to 'generating'")
+        # Import video generator in worker process (isolated)
+        from video_generator import generate_solution_video
         
-        # Acquire lock to prevent concurrent Manim rendering (not thread-safe)
-        with video_generation_lock:
-            thread_logger.info(f"Acquired video generation lock")
-            
-            # Import video generator
-            from video_generator import generate_solution_video
-            
-            # Generate video (synchronous function)
-            thread_logger.info(f"Calling generate_solution_video...")
-            video_path = generate_solution_video(problem_id, problem_text, steps, final_answer)
-            thread_logger.info(f"Video generation completed: {video_path}")
+        # Generate video
+        worker_logger.info(f"Generating video...")
+        video_path = generate_solution_video(problem_id, problem_text, steps, final_answer)
+        worker_logger.info(f"[OK] Video generated: {video_path}")
         
-        # Update status to ready
-        if problem_id in memory_storage:
-            memory_storage[problem_id]["video_status"] = "ready"
-            memory_storage[problem_id]["video_path"] = str(video_path)
-            thread_logger.info(f"Status updated to 'ready'")
-        
-        logger.info(f"✓ Video generated successfully: {video_path}")
+        return {"success": True, "video_path": str(video_path)}
         
     except Exception as e:
-        thread_logger.error(f"❌ Video generation FAILED: {e}")
+        worker_logger.error(f"[ERROR] Worker failed: {e}")
         import traceback
-        error_trace = traceback.format_exc()
-        thread_logger.error(error_trace)
-        logger.error(f"Video generation failed for {problem_id}: {e}")
-        if problem_id in memory_storage:
-            memory_storage[problem_id]["video_status"] = "failed"
-            memory_storage[problem_id]["error"] = str(e)
+        worker_logger.error(traceback.format_exc())
+        return {"success": False, "error": str(e)}
 
 def start_video_generation(problem_id, problem_text, solution):
-    """Start video generation in background thread"""
+    """
+    Submit video generation to process pool
+    Non-blocking, crash-isolated, parallel execution
+    """
     steps = solution.get("steps", [])
     final_answer = solution.get("final_answer", "")
     
-    thread = threading.Thread(
-        target=generate_video_for_problem,
-        args=(problem_id, problem_text, steps, final_answer),
-        daemon=True
+    logger.info(f"[SUBMIT] Submitting video generation job for {problem_id}")
+    
+    # Submit to process pool
+    future = video_process_pool.submit(
+        _generate_video_worker,
+        problem_id,
+        problem_text,
+        steps,
+        final_answer,
+        str(VIDEOS_DIR)
     )
-    video_generation_threads[problem_id] = thread
-    thread.start()
-    logger.info(f"Started video generation thread for {problem_id}")
+    
+    # Store future for monitoring
+    video_generation_futures[problem_id] = future
+    
+    # Add callback to update status when done
+    def on_video_complete(future_obj):
+        """Callback when video generation completes"""
+        try:
+            # Get result with 120 second timeout (protection against hangs)
+            result = future_obj.result(timeout=120)
+            
+            if result["success"]:
+                logger.info(f"[OK] Video ready: {problem_id}")
+                if problem_id in memory_storage:
+                    memory_storage[problem_id]["video_status"] = "ready"
+                    memory_storage[problem_id]["video_path"] = result["video_path"]
+            else:
+                logger.error(f"❌ Video failed: {problem_id} - {result.get('error')}")
+                if problem_id in memory_storage:
+                    memory_storage[problem_id]["video_status"] = "failed"
+                    memory_storage[problem_id]["error"] = result.get("error", "Unknown error")
+                    
+        except FuturesTimeoutError:
+            logger.error(f"⏱️ Video generation timeout: {problem_id}")
+            if problem_id in memory_storage:
+                memory_storage[problem_id]["video_status"] = "failed"
+                memory_storage[problem_id]["error"] = "Video generation timeout (>120s)"
+        except Exception as e:
+            logger.error(f"❌ Video callback error: {problem_id} - {e}")
+            if problem_id in memory_storage:
+                memory_storage[problem_id]["video_status"] = "failed"
+                memory_storage[problem_id]["error"] = str(e)
+        finally:
+            # Cleanup
+            if problem_id in video_generation_futures:
+                del video_generation_futures[problem_id]
+    
+    future.add_done_callback(on_video_complete)
+    logger.info(f"[OK] Video job submitted to process pool: {problem_id}")
 
 # Initialize Gemini
 import google.generativeai as genai
 
+# API Key Rotation System (bulletproof for presentations)
+import itertools
+import time
+
+class APIKeyRotator:
+    """Automatically rotates through multiple API keys when rate limited"""
+    def __init__(self):
+        self.api_keys = [
+            os.getenv("GEMINI_API_KEY_1"),
+            os.getenv("GEMINI_API_KEY_2"),
+            os.getenv("GEMINI_API_KEY_3"),
+        ]
+        self.api_keys = [k for k in self.api_keys if k]  # Filter None values
+        self.current_index = 0
+        self.rate_limit_tracker = {}  # Track rate limits per key
+        logger.info(f"[API ROTATION] Loaded {len(self.api_keys)} API keys")
+    
+    def get_next_key(self):
+        """Get next available API key (not rate-limited)"""
+        current_time = time.time()
+        
+        # Check all keys in rotation
+        for _ in range(len(self.api_keys)):
+            key = self.api_keys[self.current_index]
+            key_id = key[:15] if key else "none"
+            
+            # Check if this key is rate-limited
+            if key in self.rate_limit_tracker:
+                wait_until = self.rate_limit_tracker[key]
+                if current_time < wait_until:
+                    wait_time = int(wait_until - current_time)
+                    logger.warning(f"[API KEY {self.current_index+1}] Rate limited, {wait_time}s remaining")
+                    self.current_index = (self.current_index + 1) % len(self.api_keys)
+                    continue
+                else:
+                    # Rate limit expired, clear it
+                    del self.rate_limit_tracker[key]
+            
+            logger.info(f"[API KEY {self.current_index+1}] Using key: {key_id}...")
+            return key
+        
+        # All keys rate-limited, use the one with shortest wait
+        logger.error("[API ROTATION] ALL KEYS RATE LIMITED! Waiting...")
+        return self.api_keys[0]  # Return first key as fallback
+    
+    def mark_rate_limited(self, key, wait_seconds=60):
+        """Mark a key as rate-limited"""
+        self.rate_limit_tracker[key] = time.time() + wait_seconds
+        logger.warning(f"[API KEY] Marked as rate-limited for {wait_seconds}s")
+        # Move to next key
+        self.current_index = (self.current_index + 1) % len(self.api_keys)
+
+# Initialize API key rotator
+api_key_rotator = APIKeyRotator()
+
 def get_api_key():
-    """Get working API key with fallback"""
-    primary = os.getenv("GEMINI_API_KEY")
-    backup = os.getenv("GEMINI_API_KEY_BACKUP")
-    return primary or backup
+    """Get working API key with automatic rotation"""
+    return api_key_rotator.get_next_key()
 
 def configure_gemini():
     """Configure Gemini with API key"""
@@ -205,8 +297,32 @@ IMPORTANT:
 - If you can't read the image clearly, describe what you see"""
 
         logger.info("Sending image to Gemini Vision API...")
-        response = model.generate_content([prompt, image])
-        response_text = response.text.strip()
+        
+        # Retry with API key rotation if rate limited
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                response = model.generate_content([prompt, image])
+                response_text = response.text.strip()
+                break  # Success, exit retry loop
+                
+            except Exception as api_error:
+                error_msg = str(api_error)
+                if "429" in error_msg or "Resource has been exhausted" in error_msg or "quota" in error_msg.lower():
+                    logger.warning(f"[RATE LIMIT] Attempt {attempt+1}/{max_retries} - Rate limited!")
+                    current_key = get_api_key()
+                    api_key_rotator.mark_rate_limited(current_key, wait_seconds=60)
+                    
+                    if attempt < max_retries - 1:
+                        logger.info("[RETRY] Switching to next API key...")
+                        time.sleep(2)  # Brief pause before retry
+                        new_key = get_api_key()
+                        genai.configure(api_key=new_key)
+                        continue
+                    else:
+                        raise Exception("All API keys are rate-limited. Please wait a moment.")
+                else:
+                    raise  # Not a rate limit error, re-raise
         
         logger.info(f"Gemini response ({len(response_text)} chars): {response_text[:300]}...")
         
@@ -227,9 +343,9 @@ IMPORTANT:
         if not result.get("final_answer"):
             raise ValueError("No final_answer in response")
         
-        logger.info(f"✓ Successfully extracted: {result['problem_text']}")
-        logger.info(f"✓ Solution has {len(result['steps'])} steps")
-        logger.info(f"✓ Final answer: {result['final_answer']}")
+        logger.info(f"[OK] Successfully extracted: {result['problem_text']}")
+        logger.info(f"[OK] Solution has {len(result['steps'])} steps")
+        logger.info(f"[OK] Final answer: {result['final_answer']}")
         
         return {
             "success": True,
@@ -349,7 +465,7 @@ def solve_problem():
         # Check cache first
         image_hash = hashlib.md5(image_data).hexdigest()
         if image_hash in solution_cache:
-            logger.info(f"✓ CACHE HIT for {image_hash[:8]}")
+            logger.info(f"[CACHE] HIT for {image_hash[:8]}")
             cached = solution_cache[image_hash]
             problem_id = str(uuid.uuid4())
             
@@ -407,7 +523,7 @@ def solve_problem():
         # Start video generation in background
         start_video_generation(problem_id, result["problem_text"], result["solution"])
         
-        logger.info(f"✓ SUCCESS: {result['problem_text'][:50]}... = {result['solution']['final_answer']}")
+        logger.info(f"[SUCCESS] {result['problem_text'][:50]}... = {result['solution']['final_answer']}")
         
         return jsonify(response_data)
         
@@ -587,13 +703,26 @@ def video_status(video_id):
 
 # ============== STARTUP ==============
 
+def cleanup_on_shutdown():
+    """Cleanup process pool on server shutdown"""
+    logger.info("[SHUTDOWN] Shutting down video generation process pool...")
+    video_process_pool.shutdown(wait=True, cancel_futures=False)
+    logger.info("[OK] Process pool cleaned up")
+
+import atexit
+atexit.register(cleanup_on_shutdown)
+
 if __name__ == '__main__':
+    # Windows multiprocessing freeze support
+    multiprocessing.freeze_support()
+    
     print("\n" + "=" * 60)
     print("MATH VIDEO GENERATOR - REAL AI BACKEND")
     print("=" * 60)
     print(f"Server: http://localhost:8000")
     print(f"API: http://localhost:8000/api/")
-    print(f"Gemini AI: {'✓ Connected' if GEMINI_AVAILABLE else '✗ Not Available'}")
+    print(f"Gemini AI: {'[OK] Connected' if GEMINI_AVAILABLE else '[X] Not Available'}")
+    print(f"Video Workers: 3 parallel processes (crash-isolated)")
     print("=" * 60)
     print("\nReady to solve REAL math problems from images!\n")
     

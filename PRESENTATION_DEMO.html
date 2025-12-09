@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Video Generator - Presentation Demo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        header {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #667eea;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #666;
+            font-size: 1.2em;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .stat-number {
+            font-size: 3em;
+            font-weight: bold;
+            color: #667eea;
+        }
+        .stat-label {
+            color: #666;
+            margin-top: 10px;
+        }
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 25px;
+        }
+        .video-card {
+            background: white;
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.15);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .video-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+        }
+        video {
+            width: 100%;
+            border-radius: 10px;
+            background: #000;
+        }
+        .video-title {
+            margin-top: 10px;
+            font-size: 0.9em;
+            color: #666;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .problem-text {
+            margin-top: 8px;
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 1.1em;
+            color: #333;
+            text-align: center;
+        }
+        .badge {
+            display: inline-block;
+            padding: 5px 12px;
+            background: #667eea;
+            color: white;
+            border-radius: 15px;
+            font-size: 0.85em;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎓 Math Video Generator</h1>
+            <p class="subtitle">AI-Powered Step-by-Step Video Solutions</p>
+        </header>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-number">72</div>
+                <div class="stat-label">Videos Generated</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">✓</div>
+                <div class="stat-label">AI Powered</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">⚡</div>
+                <div class="stat-label">Instant Results</div>
+            </div>
+        </div>
+
+        <div class="video-grid">
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/c4a6be79-d216-4838-b03b-d56a4586a061.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">8 + (8÷4) × 8</div>
+                <div class="badge">Order of Operations</div>
+            </div>
+
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/86972bb0-49be-4a07-8294-607e2c1b39a2.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">Recent Problem</div>
+                <div class="badge">Step-by-Step Solution</div>
+            </div>
+
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/0e6edc1c-dd24-43a4-a907-e6528c3fe0a7.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">Complex Math Problem</div>
+                <div class="badge">Detailed Explanation</div>
+            </div>
+
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/42af146e-abb1-4ef8-8a37-40ec69ec1a13.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">Advanced Calculation</div>
+                <div class="badge">With Voice-Over</div>
+            </div>
+
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/bb068b65-368a-4539-a21c-d49952746c8a.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">Problem Solving</div>
+                <div class="badge">Animated Solution</div>
+            </div>
+
+            <div class="video-card">
+                <video controls>
+                    <source src="backend/videos/e6b416c5-e81a-4200-a1aa-537d9587e37c.mp4" type="video/mp4">
+                </video>
+                <div class="problem-text">Mathematical Expression</div>
+                <div class="badge">AI Generated</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

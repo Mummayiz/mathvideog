@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Math Video Generator - Complete Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2563eb;
+            margin-bottom: 10px;
+        }
+        .status {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 5px;
+            background: #e0f2fe;
+            border-left: 4px solid #0284c7;
+        }
+        .success {
+            background: #dcfce7;
+            border-left-color: #16a34a;
+        }
+        .error {
+            background: #fee2e2;
+            border-left-color: #dc2626;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #1d4ed8;
+        }
+        video {
+            width: 100%;
+            max-width: 640px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        pre {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        .info {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧮 Math Video Generator - Complete Test</h1>
+        <p><strong>Backend:</strong> Real AI with Gemini 2.5-Flash + Manim</p>
+        
+        <div class="info">
+            <strong>Quick Test:</strong> Click "Test AI Solving" to solve a math problem with real AI and generate a video!
+        </div>
+
+        <div>
+            <button onclick="testBackend()">1. Test Backend Health</button>
+            <button onclick="testSolving()">2. Test AI Solving</button>
+            <button onclick="checkVideoStatus()">3. Check Video Status</button>
+            <button onclick="playVideo()">4. Play Video</button>
+        </div>
+
+        <div id="status" class="status">
+            Ready to test...
+        </div>
+
+        <div id="solution"></div>
+        <div id="videoContainer"></div>
+
+        <h3>Server Status:</h3>
+        <ul>
+            <li><strong>Backend:</strong> <a href="http://localhost:8000/api/" target="_blank">http://localhost:8000/api/</a></li>
+            <li><strong>Frontend:</strong> <a href="http://localhost:3000" target="_blank">http://localhost:3000</a></li>
+        </ul>
+    </div>
+
+    <script>
+        let currentProblemId = null;
+        let testVideoUrl = null;
+
+        function updateStatus(message, type = 'status') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = 'status ' + type;
+            statusDiv.innerHTML = message;
+        }
+
+        async function testBackend() {
+            updateStatus('Testing backend connection...');
+            try {
+                const response = await fetch('http://localhost:8000/api/');
+                const data = await response.json();
+                updateStatus(`
+                    <strong>✅ Backend Connected!</strong><br>
+                    Status: ${data.status}<br>
+                    Gemini AI: ${data.gemini_available ? '✅ Available' : '❌ Not Available'}<br>
+                    Problems Solved: ${data.problems_solved}
+                `, 'success');
+            } catch (error) {
+                updateStatus(`❌ Backend Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function testSolving() {
+            updateStatus('Sending problem to AI: "5x + 10 = 35"...');
+            try {
+                const response = await fetch('http://localhost:8000/api/solve-text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ problem_text: '5x + 10 = 35' })
+                });
+                
+                const data = await response.json();
+                currentProblemId = data.id;
+                testVideoUrl = `http://localhost:8000${data.video_url}`;
+                
+                document.getElementById('solution').innerHTML = `
+                    <h3>✅ AI Solution:</h3>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+                
+                updateStatus(`
+                    <strong>✅ Problem Solved!</strong><br>
+                    Answer: ${data.solution.final_answer}<br>
+                    Video Status: ${data.video_status}<br>
+                    Problem ID: ${data.id}
+                `, 'success');
+                
+                // Auto-check video status after 5 seconds
+                setTimeout(() => {
+                    updateStatus('Video is generating... This takes about 20 seconds.', 'status');
+                }, 2000);
+                
+            } catch (error) {
+                updateStatus(`❌ Solving Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function checkVideoStatus() {
+            if (!currentProblemId) {
+                updateStatus('❌ No problem solved yet. Click "Test AI Solving" first.', 'error');
+                return;
+            }
+            
+            updateStatus('Checking video generation status...');
+            try {
+                const response = await fetch(`http://localhost:8000/api/video-status/${currentProblemId}`);
+                const data = await response.json();
+                
+                if (data.status === 'ready') {
+                    updateStatus(`
+                        <strong>✅ Video Ready!</strong><br>
+                        Click "Play Video" to watch it.
+                    `, 'success');
+                } else {
+                    updateStatus(`
+                        Video Status: ${data.status}<br>
+                        Please wait... Video generation takes ~20 seconds.
+                    `);
+                }
+            } catch (error) {
+                updateStatus(`❌ Status Check Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function playVideo() {
+            if (!testVideoUrl) {
+                updateStatus('❌ No video URL. Solve a problem first!', 'error');
+                return;
+            }
+            
+            updateStatus('Loading video...');
+            document.getElementById('videoContainer').innerHTML = `
+                <h3>📹 Generated Video:</h3>
+                <video controls autoplay>
+                    <source src="${testVideoUrl}" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+                <p><strong>Video URL:</strong> <a href="${testVideoUrl}" target="_blank">${testVideoUrl}</a></p>
+            `;
+            
+            updateStatus('✅ Video loaded! Playing...', 'success');
+        }
+
+        // Auto-test on load
+        window.addEventListener('load', () => {
+            setTimeout(() => testBackend(), 500);
+        });
+    </script>
+</body>
+</html>

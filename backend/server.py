@@ -48,18 +48,8 @@ except Exception as e:
     use_mongodb = False
 
 
-# Lifespan context manager to keep server running
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    logger.info("Server starting up...")
-    yield
-    # Shutdown
-    logger.info(f"Server shutting down with {len(background_tasks)} background tasks still running")
-
-
-# Create the main app with lifespan handler
-app = FastAPI(lifespan=lifespan)
+# Create the main app
+app = FastAPI(title="Math Video Generator API", version="1.0.0")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -711,6 +701,16 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+# Startup event - COMMENTED OUT TO TEST
+# @app.on_event("startup")
+# async def startup_event():
+#     logger.info("=" * 50)
+#     logger.info("Math Video Generator API - Server Started")
+#     logger.info("Backend URL: http://0.0.0.0:8000")
+#     logger.info("API Endpoint: http://0.0.0.0:8000/api/")
+#     logger.info("Ready to process math problems!")
+#     logger.info("=" * 50)
 
 # Note: MongoDB client not used currently, commented out shutdown handler
 # @app.on_event("shutdown")

@@ -43,7 +43,7 @@ export const HomePage = () => {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
-        timeout: 30000, // 30 second timeout
+        timeout: 120000, // 120 second (2 minute) timeout for video generation
       });
       
       toast.success('Problem extracted and solved!');
@@ -54,8 +54,20 @@ export const HomePage = () => {
       // Navigate to solution page
       navigate(`/solution/${response.data.id}`);
     } catch (error) {
-      toast.error('Failed to process image. Please try again.');
-      console.error('Error:', error);
+      console.error('Full error details:', error);
+      console.error('Error response:', error.response);
+      console.error('Error message:', error.message);
+      
+      let errorMessage = 'Failed to process image. Please try again.';
+      if (error.code === 'ECONNABORTED') {
+        errorMessage = 'Request timed out. The image is being processed in the background.';
+      } else if (error.response) {
+        errorMessage = `Server error: ${error.response.data?.detail || error.response.statusText}`;
+      } else if (error.request) {
+        errorMessage = 'Cannot connect to server. Please ensure the backend is running.';
+      }
+      
+      toast.error(errorMessage);
     } finally {
       setSolving(false);
     }
