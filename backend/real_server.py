@@ -440,7 +440,9 @@ def health():
     """Health check"""
     return jsonify({
         "status": "healthy",
-        "gemini": "connected" if GEMINI_AVAILABLE else "unavailable"
+        "gemini_available": GEMINI_AVAILABLE,
+        "video_workers": 3,
+        "problems_solved": len(memory_storage)
     })
 
 
@@ -531,7 +533,11 @@ def solve_problem():
         logger.error(f"Server error: {type(e).__name__}: {e}")
         import traceback
         logger.error(traceback.format_exc())
-        return jsonify({"error": str(e)}), 500
+        return jsonify({
+            "error": "Internal server error",
+            "details": str(e),
+            "type": type(e).__name__
+        }), 500
 
 
 @app.route('/api/solve-text', methods=['POST'])
